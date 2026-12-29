@@ -190,7 +190,7 @@ function totals(b){const t=byKom(O.ton,b),s=byKom(O.kapal,b),d=inP(O.dt,b),h=inP
 const tile=(ic,label,v,p,col)=>{const d=p?(v/p-1)*100:null;return `<div class="tile" style="--a:${col}"><em>${ic}</em><span>${label}</span><b>${n(v)}</b><small>${d==null?"Belum ada pembanding":(d<0?"▼ ":"▲ ")+n(Math.abs(d),1)+"% dari periode lalu"}</small></div>`};
 P["Ringkasan"]=()=>{const x=totals(),p=totals(true),h=hmRows(),d=dtRows(),bad=[...h,...d].filter(r=>r.flag),by=group(h,r=>r.cls),st={Working:0,Standby:0,Breakdown:0};h.forEach(r=>st[r.st]++);
  return bar()+`<div class="g">${tile("🟢","Hauling Nikel (t)",x.ni,p.ni,"#0ea5e9")+tile("🟡","Hauling Kuarsa (t)",x.si,p.si,"#f59e0b")+tile("🚢","Kapal Nikel (t)",x.kni,p.kni,"#0284c7")+tile("⛴️","Kapal Kuarsa (t)",x.ksi,p.ksi,"#d97706")+tile("🚚","Retase DT",x.ret,p.ret,"#10b981")+tile("⛽","Solar total (L)",x.ld+x.lh,p.ld+p.lh,"#6366f1")+tile("⏱️","HM alat",x.hm,p.hm,"#64748b")+tile("⚠️","Unit perlu diperiksa",bad.length,0,"#e11d48")}</div>
- <div class="g w">${chart("Tren hauling",series(byKom(O.ton),r=>r.t),"t")+chart("Tren pemakaian solar",series([...inP(O.dt),...inP(O.hm)],r=>r.l),"L")}</div>
+ <div class="g w">${chart("Hauling nikel",series(inP(O.ton).filter(r=>r.k=="ni"&&r.t),r=>r.t),"t")+chart("Hauling kuarsa",series(inP(O.ton).filter(r=>r.k=="si"&&r.t),r=>r.t),"t")+chart("Hauling OB",series(inP(O.ton).filter(r=>r.ob),r=>r.ob),"t")+chart("Barging nikel",series(inP(O.kapal).filter(r=>r.k=="ni"),r=>r.t),"t")+chart("Barging kuarsa",series(inP(O.kapal).filter(r=>r.k=="si"),r=>r.t),"t")+chart("Tren pemakaian solar",series([...inP(O.dt),...inP(O.hm)],r=>r.l),"L")}</div>
  <div class="g w">${donut("Status alat berat",st,["#10b981","#f59e0b","#64748b"])+donut("Pemakaian solar",{"Dump truck":x.ld,"Alat berat":x.lh},["#0ea5e9","#6366f1"])+card("Utilisasi per jenis alat",Object.entries(by).map(([k,a])=>`<div class="rk"><span>${k} (${a.length})</span>${meter(sum(a,r=>r.ua)/a.length)}</div>`).join(""))}</div>`+
  card("Peta status unit (merah = perlu diperiksa, klik untuk detail)",h.map(r=>`<button class="chip ${r.flag?"r":r.st}" data-unit="${esc(r.u)}" title="${esc(r.flag||r.st)}">${esc(r.u.replace("AJB-",""))}</button>`).join(""))};
 P["Kontrol Solar"]=()=>{const d=dtRows(),h=hmRows(),fd=d.filter(r=>r.flag),fh=h.filter(r=>r.flag),ex=sum(fd,r=>Math.max(0,r.l-r.med*r.r))+sum(fh,r=>Math.max(0,r.l-r.med*r.hm));
@@ -257,8 +257,8 @@ $("side").innerHTML='<img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDo
 const start=()=>{F.date=[...O.dt,...O.hm].map(r=>r.d).sort().pop()||ymd(new Date());show("Ringkasan")};
 (async()=>{const draft=await idb();Object.assign(O,draft||window.LM_DATA||{});start();
  let enc;try{const r=await fetch("data.enc",{cache:"no-store"});if(r.ok)enc=new Uint8Array(await r.arrayBuffer())}catch(e){}
- if(!enc)return;$("main").insertAdjacentHTML("afterbegin",'<form id="key" class="c"><h2>Data terkunci</h2><input type="password" placeholder="Kata sandi data" required> <button class="p">Buka</button> <span></span></form>');
- $("key").onsubmit=async e=>{e.preventDefault();e.stopPropagation();const f=e.target;try{const pub=await unlock(enc,f.querySelector("input").value);if(!draft||pub.ts>=draft.ts)O=Object.assign(O,pub);start()}catch(err){f.querySelector("span").textContent="Kata sandi salah"}}})();
+ if(!enc)return;document.body.insertAdjacentHTML("beforeend",'<div id="lock" style="position:fixed;inset:0;z-index:1500;background:#e0f2fe;display:flex;align-items:center;justify-content:center;padding:16px"><form id="key" class="c"><h2>Data terkunci</h2><input type="password" placeholder="Kata sandi data" required> <button class="p">Buka</button> <p><span></span></p></form></div>');
+ $("key").onsubmit=async e=>{e.preventDefault();e.stopPropagation();const f=e.target;try{const pub=await unlock(enc,f.querySelector("input").value);const isi=o=>!!(o&&(o.hm?.length||o.dt?.length||o.ton?.length));if(!isi(draft)||(pub.ts||0)>=(draft.ts||0))O=Object.assign(O,pub);$("lock").remove();start()}catch(err){f.querySelector("span").textContent="Kata sandi salah"}}})();
 
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -527,13 +527,35 @@ document.addEventListener("click",async e=>{const d=e.target.dataset;if(d.brPlay
  if(d.map=="add"){const f=$("np").value.trim().toUpperCase();if(f){merge("pits",[{f}]);await store();show(page)}}
  if(d.map=="save"){const [lat,lng]=$("ll").value.split(",").map(Number);if(!(Math.abs(lat)<=90&&Math.abs(lng)<=180&&$("ll").value.includes(",")))return alert("Format: lat, lng (contoh -4.123456, 122.123456)");const f=$("pt").value;if(f)merge("pits",[{f,lat,lng}]);else O.site={lat,lng};await store();show(page)}});
 G["⛏️ Produksi & Kapal"]=["Produksi","Forecast Produksi","Peta Tambang","Pengapalan"];delete G["🪨 Geologi (contoh)"];G["⚙️ Admin"]=["Input Harian","Admin","Tampilan & Logo"];
-$("side").innerHTML=Object.keys(G).map(p=>`<button>${p}</button>`).join("")+'<small style="display:block;padding:10px">Versi 7</small>';
+$("side").innerHTML=Object.keys(G).map(p=>`<button>${p}</button>`).join("")+'<small style="display:block;padding:10px">Versi 8</small>';
 document.head.insertAdjacentHTML("beforeend",`<style>.brand{background:#fff;border-radius:12px;padding:8px;text-align:center;margin-bottom:8px}.brand>img{width:100%}.brand b,.brand small{display:block}
 #splash{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(160deg,#e0f2fe,#7dd3fc,#0ea5e9);background-size:200% 200%;animation:sky 3s ease infinite;transition:opacity .5s;text-align:center}#splash.out{opacity:0}
 #splash .s1{width:min(360px,80vw);background:#fff;border-radius:20px;padding:14px;animation:pop .8s both}#splash .s2{display:flex;gap:14px;margin-top:14px}#splash .s2 img{max-height:80px;max-width:40vw;background:#fff;border-radius:12px;padding:6px;animation:pop .8s .3s both}#splash h1{margin:16px 0 0;animation:up .7s .6s both}#splash .s4{font-size:18px;animation:up .7s .9s both}#splash .s5{width:220px;height:6px;background:#ffffff80;border-radius:3px;overflow:hidden}#splash i{display:block;height:100%;background:#075985;animation:load 2.6s linear both}
 @keyframes sky{50%{background-position:100% 100%}}@keyframes pop{from{opacity:0;transform:scale(.6) rotate(-6deg)}}@keyframes up{from{opacity:0;transform:translateY(20px)}}@keyframes load{from{width:0}}@media(prefers-reduced-motion:reduce){#splash *{animation:none!important}}</style>`);
 paint();splash();
 fetch("brand.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(b=>{if(b){remember("lm_brand",JSON.stringify(b));paint();if($("splash"))splash()}}).catch(()=>{});
+// Input harian produksi, hauling, barging (nikel dan kuarsa terpisah)
+const JENIS=[["hm","Alat berat: HM dan BBM"],["dt","Dump truck: retase dan BBM"],["front","Produksi nikel per front"],["hni","Hauling nikel"],["hsi","Hauling kuarsa"],["hob","Hauling OB"],["bni","Barging nikel"],["bsi","Barging kuarsa"]];
+["ton","kapal","front"].forEach(k=>delete IN[k]);
+const lama=P["Input Harian"],simpanLama=saveDaily,pilih=()=>`<select data-e="type">${JENIS.map(j=>opt(j[0],j[1],E.type)).join("")}</select>`;
+const inp=(f,v,t)=>`<input data-c="${f}" value="${esc(v??"")}" ${t?"":'type="number" step="any" min="0"'} style="width:130px">`;
+const tonK=()=>O.ton.filter(r=>r.d==E.d&&r.k==(E.type=="hsi"?"si":"ni"));
+P["Input Harian"]=()=>{if(E.type=="hm"||E.type=="dt"){const h=lama();return h.replace(/<select data-e="type">.*?<\/select>/,pilih())}
+ if(!E.d)E.d=F.date;const t=E.type;let head,rows;
+ if(t=="front"){head=["Front / pit","Ritase ore","OB (MT)","Waste (MT)"];rows=[...new Set([...O.pits.map(p=>p.f),...O.front.map(r=>r.f)])].sort().map(f=>{const o=O.front.find(r=>r.d==E.d&&r.f==f)||{};return [f,[esc(f),inp("ret",o.ret),inp("ob",o.ob),inp("waste",o.waste)]]})}
+ else if(t=="hni"||t=="hsi"){head=["Shift","Tonase (MT)"];const a=tonK().filter(r=>r.t||/^I+$/.test(r.sh||""));rows=[...new Set(["I","II",...a.map(r=>r.sh||"")])].map(s=>[s,[s=="I"||s=="II"?"Shift "+s:"Input lain",inp("t",a.find(r=>(r.sh||"")==s)?.t)]])}
+ else if(t=="hob"){head=["Uraian","OB (MT)"];const v=sum(O.ton.filter(r=>r.d==E.d),r=>r.ob);rows=[["OB",["Total OB hari ini",inp("ob",v||"")]]]}
+ else{head=["Tongkang","Tugboat","Ritase","Tonase (MT)"];const a=O.kapal.filter(r=>r.d==E.d&&r.k==(t=="bsi"?"si":"ni"));rows=[...a,{},{},{}].map(r=>[r.bg||"",[inp("bg",r.bg,1),inp("tug",r.tug,1),inp("ret",r.ret),inp("t",r.t)]])}
+ return `<div class="hero">Tanggal <input type="date" data-e="d" value="${E.d}">${pilih()}</div><p><button class="p" data-a="save">Simpan</button> <button data-a="pub">Lanjut publikasikan</button> <b id="saved"></b></p>`+card(JENIS.find(j=>j[0]==t)[1],`<table><tr>${head.map(x=>`<th>${x}</th>`).join("")}</tr>${rows.map(([key,c])=>`<tr data-k="${esc(key)}">${c.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</table>`+(t=="front"?`<small>Ore (MT) = ritase x ${RIT()}. Pit baru ditambahkan lewat menu Peta Tambang.</small>`:""))};
+saveDaily=async function(){const t=E.type;if(t=="hm"||t=="dt")return simpanLama();
+ const trs=[...document.querySelectorAll("tr[data-k]")],val=(tr,f)=>tr.querySelector(`[data-c="${f}"]`)?.value.trim()??"";let c=0;
+ if(t=="front")trs.forEach(tr=>{const f=tr.dataset.k,old=O.front.find(r=>r.d==E.d&&r.f==f),v={d:E.d,f};let ubah=false;["ret","ob","waste"].forEach(k=>{const x=val(tr,k);if(x!==String(old?.[k]??""))ubah=true;v[k]=+x||0});if(ubah){merge("front",[v]);c++}});
+ else if(t=="hni"||t=="hsi"){const k=t=="hsi"?"si":"ni";trs.forEach(tr=>{const sh=tr.dataset.k,old=tonK().find(r=>(r.sh||"")==sh),x=val(tr,"t");if(x===String(old?.t??""))return;merge("ton",[{...old,d:E.d,k,sh,t:+x||0,ob:old?.ob||0}]);c++})}
+ else if(t=="hob"){const x=val(trs[0],"ob");O.ton.filter(r=>r.d==E.d).forEach(r=>r.ob=0);merge("ton",[{d:E.d,k:"ni",sh:"OB",t:0,ob:+x||0}]);c=1}
+ else{const k=t=="bsi"?"si":"ni",baru=trs.map(tr=>({d:E.d,k,bg:val(tr,"bg"),tug:val(tr,"tug"),ret:+val(tr,"ret")||0,t:+val(tr,"t")||0})).filter(r=>r.bg||r.t);
+  if(baru.some(r=>!r.bg))return alert("Isi nama tongkang pada baris yang bertonase.");O.kapal=O.kapal.filter(r=>!(r.d==E.d&&r.k==k)).concat(baru.filter(r=>r.t));c=baru.filter(r=>r.t).length}
+ const ok=await store();F.date=E.d;show(page);$("saved").textContent=`${c} baris tersimpan${ok?"":" (hanya sementara)"}. Publikasikan agar tampil untuk semua.`};
+document.querySelector("#side small").textContent="Versi 9";
 
 </script>
 </body></html>
