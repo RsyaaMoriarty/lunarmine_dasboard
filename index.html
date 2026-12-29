@@ -134,7 +134,7 @@ const has=v=>v!==""&&v!=null,u=o=>txt(o["No. Unit"]);
 std("MASTER_UNIT",o=>{if(u(o))out.unit.push({u:u(o),typ:txt(o.Type),brand:txt(o.Merk),owner:txt(o.Owner),op:txt(o.Operator)})});
 std("HARIAN_ALAT",(o,d)=>{if(!d||!u(o))return;const v=k=>has(o[k])?num(o[k]):"",a1=v("S1 HM Awal"),b1=v("S1 HM Akhir"),a2=v("S2 HM Awal"),b2=v("S2 HM Akhir"),f=(a,b)=>a!==""&&b!==""&&b>=a?b-a:0;
  const r={d,u:u(o),a1,b1,a2,b2,hm:Math.round((has(o["HM Manual"])?num(o["HM Manual"]):f(a1,b1)+f(a2,b2))*10)/10,l:num(o["BBM (L)"]),note:txt(o.Kegiatan),loc:txt(o.Lokasi),typ:(out.unit.find(x=>x.u==u(o))||{}).typ||"",gap:0};if(has(o["Jam Breakdown"]))r.bd=num(o["Jam Breakdown"]);out.hm.push(r)});
-std("HARIAN_DT",(o,d)=>{if(!d||!u(o))return;const r={d,u:u(o),drv:txt(o.Driver),grp:txt(o.Pemilik),ni:num(o["Retase Nikel"]),si:num(o["Retase Kuarsa"]),ob:num(o["Retase OB"]),qr:num(o["Retase Quarry"]),l:num(o["BBM (L)"])};r.r=r.ni+r.si+r.ob+r.qr;out.dt.push(r)});
+std("HARIAN_DT",(o,d)=>{if(!d||!u(o))return;const r={d,u:u(o),drv:txt(o.Driver),grp:txt(o.Pemilik),ni:num(o["Retase Nikel"]),si:num(o["Retase Kuarsa"]),ob:num(o["Retase OB"]),qr:num(o["Retase Quarry"]),l:num(o["BBM (L)"])};r.r=r.ni+r.si+r.ob+r.qr;[["ni","BBM Nikel (L)"],["si","BBM Kuarsa (L)"],["ob","BBM OB (L)"]].forEach(([k,h])=>{if(has(o[h]))r["l_"+k]=num(o[h])});if(!r.l)r.l=(r.l_ni||0)+(r.l_si||0)+(r.l_ob||0);out.dt.push(r)});
 const kk=o=>/kuarsa|silika/i.test(o.Komoditi)?"si":"ni";
 std("HAULING",(o,d)=>{if(d&&(num(o.Tonase)||num(o.OB)))out.ton.push({d,k:kk(o),sh:txt(o.Shift),t:num(o.Tonase),ob:num(o.OB)})});
 std("PENGAPALAN",(o,d)=>{if(d&&num(o.Tonase))out.kapal.push({d,k:kk(o),tug:txt(o.Tugboat),bg:txt(o.Tongkang),ret:num(o.Ritase),t:num(o.Tonase)})});
@@ -536,7 +536,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>.brand{background:#fff;bord
 paint();splash();
 fetch("brand.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(b=>{if(b){remember("lm_brand",JSON.stringify(b));paint();if($("splash"))splash()}}).catch(()=>{});
 // Input harian produksi, hauling, barging (nikel dan kuarsa terpisah)
-const JENIS=[["hm","Alat berat: HM dan BBM"],["dt","Dump truck: retase dan BBM"],["front","Produksi nikel per front"],["hni","Hauling nikel"],["hsi","Hauling kuarsa"],["hob","Hauling OB"],["bni","Barging nikel"],["bsi","Barging kuarsa"]];
+const JENIS=[["hm","Alat berat: HM dan BBM"],["prod_ni","Produksi NIKEL per pit dan alat"],["prod_si","Produksi PASIR KUARSA per pit dan alat"],["dt_ni","DT NIKEL: retase dan BBM"],["dt_si","DT PASIR KUARSA: retase dan BBM"],["dt_ob","DT OB: retase dan BBM"],["hni","Hauling nikel"],["hsi","Hauling kuarsa"],["hob","Hauling OB"],["bni","Barging nikel"],["bsi","Barging kuarsa"]];
 ["ton","kapal","front"].forEach(k=>delete IN[k]);
 const lama=P["Input Harian"],simpanLama=saveDaily,pilih=()=>`<select data-e="type">${JENIS.map(j=>opt(j[0],j[1],E.type)).join("")}</select>`;
 const inp=(f,v,t)=>`<input data-c="${f}" value="${esc(v??"")}" ${t?"":'type="number" step="any" min="0"'} style="width:130px">`;
@@ -605,12 +605,12 @@ P["Simulasi Kekurangan"]=()=>{const s=simData(),lab={pay:"Muatan per ritase DT (
 // Input produksi per pit beserta alatnya
 let ipit="",added=[];
 const input9=P["Input Harian"],save9=saveDaily;
-P["Input Harian"]=()=>{if(E.type!="front")return input9();if(!E.d)E.d=F.date;const names=pitNames();if(!names.includes(ipit))ipit=names[0]||"";
+P["Input Harian"]=()=>{if(!E.type.startsWith("prod_"))return input9();if(!E.d)E.d=F.date;const names=pitNames(E.k);if(!names.includes(ipit))ipit=names[0]||"";
  const x=O.front.find(r=>r.d==E.d&&r.f==ipit)||{},recent=ymd(new Date(Date.parse(E.d)-7*864e5)),us=[...new Set([...O.hm.filter(r=>atPit(r,ipit)&&r.d>=recent&&r.d<=E.d).map(r=>r.u),...added])].sort(),all=[...new Set([...O.unit.map(r=>r.u),...O.hm.map(r=>r.u)])].sort(),cell=(f,v,t)=>`<input data-c="${f}" value="${esc(v??"")}" ${t?"":'type="number" step="any" min="0"'} style="width:110px">`;
  const rows=us.map(u=>{const o=O.hm.find(r=>r.u==u&&r.d==E.d),h=o&&atPit(o,ipit)?o:{},m=unitInfo(u);return `<tr data-u="${esc(u)}"><td><b>${esc(u)}</b></td><td>${cell("brand",m.brand,1)}</td><td>${cell("typ",m.typ,1)}</td><td>${cell("hm",h.hm)}</td><td>${cell("l",h.l)}</td></tr>`}).join("");
- return `<div class="hero">Tanggal <input type="date" data-e="d" value="${E.d}"><select data-e="type">${JENIS.map(j=>opt(j[0],j[0]=="front"?"Produksi per pit dan alat":j[1],E.type)).join("")}</select><select id="ipit">${names.map(f=>opt(f,f+" ("+K[komPit(f)]+")",ipit)).join("")}</select></div>`+card("Produksi "+ipit,`<div class="g">${[["ret","Ritase ore"],["ton","Tonase ore (MT)"],["ob","OB (MT)"],["waste","Waste (MT)"]].map(([f,l])=>`<label>${l}<input type="number" step="any" min="0" data-pr="${f}" value="${x[f]??""}"></label>`).join("")}</div><small>Tonase kosong dihitung ritase x ${RIT()}. Plan hari ini: ${n(planSum(ipit,E.d,E.d))} MT.</small>`)+card("Alat yang bekerja di pit ini",`<table><tr><th>No. lambung</th><th>Merk</th><th>Type</th><th>HM kerja</th><th>Solar (L)</th></tr>${rows}</table><p><select id="addu"><option value="">Tambah unit...</option>${all.filter(u=>!us.includes(u)).map(u=>opt(u,u,"")).join("")}</select></p><p id="ratio"></p>`)+`<p><button class="p" data-a="save">Simpan</button> <button data-a="pub">Lanjut publikasikan</button> <b id="saved"></b></p>`};
+ return `<div class="hero">Tanggal <input type="date" data-e="d" value="${E.d}"><select data-e="type">${JENIS.map(j=>opt(j[0],j[1],E.type)).join("")}</select><select id="ipit">${names.map(f=>opt(f,f+" ("+K[komPit(f)]+")",ipit)).join("")}</select></div>`+card("Produksi "+ipit,`<div class="g">${[["ret","Ritase ore"],["ton","Tonase ore (MT)"],["ob","OB (MT)"],["waste","Waste (MT)"]].map(([f,l])=>`<label>${l}<input type="number" step="any" min="0" data-pr="${f}" value="${x[f]??""}"></label>`).join("")}</div><small>Tonase kosong dihitung ritase x ${RIT()}. Plan hari ini: ${n(planSum(ipit,E.d,E.d))} MT.</small>`)+card("Alat yang bekerja di pit ini",`<table><tr><th>No. lambung</th><th>Merk</th><th>Type</th><th>HM kerja</th><th>Solar (L)</th></tr>${rows}</table><p><select id="addu"><option value="">Tambah unit...</option>${all.filter(u=>!us.includes(u)).map(u=>opt(u,u,"")).join("")}</select></p><p id="ratio"></p>`)+`<p><button class="p" data-a="save">Simpan</button> <button data-a="pub">Lanjut publikasikan</button> <b id="saved"></b></p>`};
 function liveRatio(){const e=$("ratio");if(!e)return;const fuel=sum([...document.querySelectorAll('tr[data-u] [data-c="l"]')],i=>i.value),g=f=>+document.querySelector(`[data-pr="${f}"]`).value||0,ore=g("ton")||g("ret")*RIT();e.innerHTML=`Total solar <b>${n(fuel)} L</b> · ore <b>${n(ore)} MT</b> · fuel ratio <b>${ore?n(fuel/ore,2):"-"} L/MT</b>`}
-saveDaily=async function(){if(E.type!="front")return save9();const g=f=>document.querySelector(`[data-pr="${f}"]`).value;
+saveDaily=async function(){if(!E.type.startsWith("prod_"))return save9();const g=f=>document.querySelector(`[data-pr="${f}"]`).value;
  if(["ret","ton","ob","waste"].some(f=>g(f)!==""))merge("front",[{d:E.d,f:ipit,ret:+g("ret")||0,ton:+g("ton")||0,ob:+g("ob")||0,waste:+g("waste")||0}]);
  let c=0;const moved=[];document.querySelectorAll("tr[data-u]").forEach(tr=>{const u=tr.dataset.u,v=f=>tr.querySelector(`[data-c="${f}"]`).value,m=unitInfo(u);if(v("brand")!==(m.brand||"")||v("typ")!==(m.typ||""))merge("unit",[{u,brand:v("brand"),typ:v("typ")}]);if(v("hm")===""&&v("l")==="")return;const old=O.hm.find(r=>r.u==u&&r.d==E.d);if(old?.loc&&!atPit(old,ipit)&&old.hm){moved.push(u);return}merge("hm",[{d:E.d,u,typ:v("typ"),hm:+v("hm")||0,l:+v("l")||0,loc:ipit,note:old?.note||""}]);c++});
  const ok=await store();added=[];F.date=E.d;show(page);$("saved").textContent=`${ipit}: ${c} alat tersimpan${ok?"":" (hanya sementara)"}.`+(moved.length?` Tidak diubah karena sudah tercatat di pit lain: ${moved.join(", ")}.`:"")};
@@ -628,6 +628,35 @@ $("side").querySelectorAll(":scope>button,:scope>small").forEach(x=>x.remove());
 document.head.insertAdjacentHTML("beforeend",`<style>body{background:#f4f9fd}aside{background:linear-gradient(180deg,#e0f2fe,#bae6fd);border-right:1px solid #bae6fd}aside button{border-radius:10px;font-weight:600}aside button.on{background:linear-gradient(90deg,#0284c7,#0ea5e9);box-shadow:0 4px 12px #0284c740}
 main>h1{font-size:26px;border-left:6px solid #0ea5e9;padding-left:12px}nav{background:#fff;padding:6px;border-radius:12px;box-shadow:0 2px 10px #0284c714}nav button{border:0}
 .c h2{border-bottom:2px solid #e0f2fe;padding-bottom:6px}th{background:#0284c7;color:#fff;position:sticky;top:0}tr:nth-child(even) td{background:#f0f9ff}.c{max-height:none}.kpi,.g>.k{border-radius:14px}</style>`);
+show("Ringkasan");
+
+</script>
+<script>
+// Versi 11: pemisahan tegas per komoditi
+const KD={ni:"Nikel",si:"Pasir Kuarsa",ob:"OB",qr:"Quarry"},LK=["ni","si","ob","qr","lain"];
+const fuelK=(r,k)=>LK.some(x=>r["l_"+x]!=null)?+r["l_"+k]||0:r.r?r.l*(+r[k]||0)/r.r:0;
+dtRows=function(){if(!F.kom)return dtAll();const raw=O.dt,k=F.kom;O.dt=raw.map(r=>{const x=+r[k]||0;return {...r,r:x,ni:k=="ni"?x:0,si:k=="si"?x:0,ob:0,qr:0,l:fuelK(r,k)}}).filter(r=>r.r||r.l);try{return dtAll()}finally{O.dt=raw}};
+const tabs=all=>`<nav>${[["ni","Nikel"],["si","Pasir Kuarsa"],...(all?[["","Semua"]]:[])].map(([v,t])=>`<button data-kom="${v}" class="${F.kom==v?"p":""}">${t}</button>`).join("")}</nav>`;
+P["Retase DT"]=()=>{const a=inP(O.dt),k=F.kom,val=r=>k?+r[k]||0:r.r,lit=r=>k?fuelK(r,k):r.l,d=dtRows(),nama=k?KD[k]:"Semua komoditi";
+ return tabs(1)+bar()+kpi([["Komoditi",nama],["Retase",n(sum(a,val))],["Solar DT",n(sum(a,lit))+" L"],["Liter per retase",n(sum(a,lit)/(sum(a,val)||1),1)],["DT bekerja",new Set(a.filter(val).map(r=>r.u)).size]])+`<div class="g w">${chart("Retase "+nama,series(a.filter(val),val),"ret")+chart("Solar DT "+nama,series(a.filter(lit),lit),"L")}</div>`+card("Retase dan BBM per DT: "+nama,dtTable(d))};
+["Kontrol Solar","Analisis Pit"].forEach(p=>{const f=P[p];P[p]=()=>tabs(1)+f()});
+const in11=P["Input Harian"],sv11=saveDaily;let qdt="",tambah=[];
+const pilih11=()=>`<select data-e="type">${JENIS.map(j=>opt(j[0],j[1],E.type)).join("")}</select>`;
+P["Input Harian"]=()=>{if(E.type.startsWith("prod_")){E.k=E.type.slice(5);return `<div class="c">Pit baru ${K[E.k]}: <input id="npk" placeholder="nama pit"> <button data-kp="add">Tambah</button></div>`+(pitNames(E.k).length?in11():`<div class="hero">Tanggal <input type="date" data-e="d" value="${E.d||F.date}">${pilih11()}</div>`+card("Belum ada pit "+K[E.k],"Tambahkan nama pit di kotak atas, lalu isi produksinya."))}
+ if(!E.type.startsWith("dt_"))return in11();if(!E.d)E.d=F.date;const k=E.type.slice(3),us=[...new Set([...O.dt.map(r=>r.u),...tambah])].sort().filter(u=>u.toLowerCase().includes(qdt.toLowerCase()));
+ const rows=us.map(u=>{const o=O.dt.find(r=>r.u==u&&r.d==E.d),last=o||[...O.dt].reverse().find(r=>r.u==u)||{},l=o?fuelK(o,k):0;return `<tr data-t="${esc(u)}"><td><b>${esc(u)}</b></td><td><input data-c="drv" value="${esc(last.drv||"")}"></td><td><input type="number" min="0" data-c="ret" value="${o?.[k]||""}" style="width:100px"></td><td><input type="number" min="0" step="any" data-c="l" value="${l?+l.toFixed(1):""}" style="width:100px"></td></tr>`}).join("");
+ return `<div class="hero">Tanggal <input type="date" data-e="d" value="${E.d}">${pilih11()}<input id="cari" placeholder="Cari unit, lalu Enter" value="${esc(qdt)}"><b>Komoditi: ${KD[k]}</b></div><p><button class="p" data-a="save">Simpan</button> <button data-a="pub">Lanjut publikasikan</button> <b id="saved"></b></p>`+card(`Retase dan BBM dump truck: ${KD[k]}`,`<table><tr><th>No. lambung</th><th>Driver</th><th>Retase ${KD[k]}</th><th>BBM ${KD[k]} (L)</th></tr>${rows}</table><p>Unit baru <input id="nudt"> <button data-kp="dt">Tambah</button></p>`)};
+saveDaily=async function(){if(!E.type.startsWith("dt_"))return sv11();const k=E.type.slice(3),out=[];document.querySelectorAll("tr[data-t]").forEach(tr=>{const u=tr.dataset.t,o=O.dt.find(r=>r.u==u&&r.d==E.d),v=f=>tr.querySelector(`[data-c="${f}"]`).value,ret=+v("ret")||0,l=+v("l")||0;
+  if(Math.abs(ret-(+o?.[k]||0))<1e-9&&Math.abs(l-(o?fuelK(o,k):0))<.06)return;
+  const n2={ni:0,si:0,ob:0,qr:0,...o,d:E.d,u,drv:v("drv"),grp:o?.grp||O.dt.find(r=>r.u==u&&r.grp)?.grp||""};
+  if(o){LK.slice(0,4).forEach(x=>n2["l_"+x]=fuelK(o,x));n2.l_lain=Math.max(0,o.l-LK.slice(0,4).reduce((s,x)=>s+n2["l_"+x],0))}
+  n2[k]=ret;n2["l_"+k]=l;n2.r=["ni","si","ob","qr"].reduce((s,x)=>s+(+n2[x]||0),0);n2.l=LK.reduce((s,x)=>s+(+n2["l_"+x]||0),0);out.push(n2)});
+ merge("dt",out);const ok=out.length?await store():true;tambah=[];F.date=E.d;show(page);$("saved").textContent=`${out.length} DT tersimpan untuk ${KD[k]}${ok?"":" (hanya sementara)"}.`};
+document.addEventListener("click",async e=>{const d=e.target.dataset;if(d.kom!==undefined){F.kom=d.kom;show(page)}
+ if(d.kp=="add"){const f=$("npk").value.trim().toUpperCase();if(f){merge("pits",[{f,k:E.type.slice(5)}]);await store();show(page)}}
+ if(d.kp=="dt"){const u=$("nudt").value.trim().toUpperCase();if(u){tambah.push(u);qdt="";show(page)}}});
+document.addEventListener("change",e=>{if(e.target.id=="cari"){qdt=e.target.value;show(page)}});
+$("side").querySelector(":scope>small").textContent="Versi 11";
 show("Ringkasan");
 
 </script>
